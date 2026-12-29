@@ -1,0 +1,24 @@
+{
+  "model": "HistGradientBoosting, absolute_error loss, retrained monthly",
+  "features": [
+    "price_lag_1d",
+    "price_lag_2d",
+    "price_lag_7d",
+    "hour",
+    "weekday",
+    "month"
+  ],
+  "flag_bar_k": 4.51,
+  "2019": {
+    "model_mae": 4.46,
+    "yesterday_mae": 5.38,
+    "bias": -0.29,
+    "flag_rate": 0.0097
+  },
+  "2020": {
+    "model_mae": 5.09,
+    "yesterday_mae": 6.19,
+    "bias": -1.74,
+    "flag_rate": 0.0289
+  }
+}
