@@ -71,6 +71,7 @@ instance/
 
 # Sphinx documentation
 docs/_build/
+docs/
 
 # PyBuilder
 .pybuilder/
@@ -224,3 +225,6 @@ __marimo__/
 
 # Large data 
 Data/*.csv
+
+
+.rag_cache/

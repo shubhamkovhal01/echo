@@ -5,3 +5,8 @@ matplotlib>=3.7
 seaborn>=0.12
 holidays>=0.40
 ipykernel>=6.25
+google-genai
+python-dotenv
+requests
+beautifulsoup4
+pypdf

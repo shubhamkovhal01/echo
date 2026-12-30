@@ -87,8 +87,11 @@ def get_metrics():
     return json.loads((OUT_DIR / "metrics.json").read_text())
 
 
+from .rag import SEARCH_SPEC, search_documents  # noqa: E402  (document search, see rag.py)
+
 TOOLS = {"get_forecast": get_forecast, "get_events": get_events,
-         "get_context": get_context, "get_metrics": get_metrics}
+         "get_context": get_context, "get_metrics": get_metrics,
+         "search_documents": search_documents}
 
 # What the LLM sees: a name, a plain-English description and the arguments. Written once, provider-neutral.
 TOOL_SPECS = [
@@ -113,8 +116,12 @@ TOOL_SPECS = [
                     "properties": {"date": {"type": "string", "description": "UK date, YYYY-MM-DD"}},
                     "required": ["date"]}},
     {"name": "get_metrics",
-     "description": "Model accuracy by year (mean absolute error, bias) versus the yesterday baseline, and the flag bar.",
+     "description": ("Model accuracy by year versus the 'yesterday' baseline. model_mae and yesterday_mae are mean "
+                     "absolute errors in GBP/MWh. bias is the average of actual minus forecast in GBP/MWh (negative "
+                     "means prices came in below forecast). flag_rate is the share of hours flagged (0.03 means 3%). "
+                     "flag_bar_k is the z-score threshold used for flagging: it is a unitless number, not GBP/MWh."),
      "parameters": {"type": "object", "properties": {}}},
+    SEARCH_SPEC,
 ]
 
 
