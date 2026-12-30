@@ -1,0 +1,29 @@
+{
+  "start_uk": "2020-05-22 23:00",
+  "end_uk": "2020-05-24 14:00",
+  "weekday": "Friday",
+  "flagged_hours": 35,
+  "biggest_miss": -58.8,
+  "question": "Why was the price unusual between 2020-05-22 23:00 and 2020-05-24 14:00 UK time on 22 May 2020? Explain what the data and any documents support.",
+  "model": "gemini-3.5-flash-lite",
+  "generated_at": "2026-12-30T13:58:07+00:00",
+  "briefing": "### What Happened\nBetween 2020-05-22 23:00 and 2020-05-24 14:00 UK time, electricity prices experienced a prolonged period of unusually low prices compared to the model's forecast, covering 35 flagged hours. During this event, actual prices fell substantially below expectations, with the biggest miss reaching -58.8 GBP/MWh. For example, at 2020-05-23 12:00 UK time, the actual price was -10.9 GBP/MWh against a forecast of 25.12 GBP/MWh (a miss of -36.02 GBP/MWh).\n\nFor context on the forecasting model's performance in 2020:\n- The model had a Mean Absolute Error (MAE) of 5.09 GBP/MWh (compared to 6.19 GBP/MWh for the yesterday baseline).\n- The model's overall bias was -1.74 GBP/MWh (meaning prices tended to come in slightly below forecast on average).\n- The flag rate was 2.89% (using a flag bar z-score threshold of 4.51).\n\n---\n\n### What the Evidence Supports\n- **Wind and Load Conditions:** During this 35-hour event, wind generation was exceptionally high, averaging 2.74 times the 30-day norm (`avg_wind_vs_30d: 2.74`), while average load was 20,049 MW. For instance, at 2020-05-23 12:00 UK time, wind output was 10,524 MW (wind_vs_30d: 2.93) and load was 24,842 MW. These conditions are consistent with high renewable generation coinciding with lower net demand, driving wholesale prices down below forecast.\n- **Documented Market Context:** According to *Drax Electric Insights Q2 2020 (April to June)*, power prices reached historic lows during May 2020 (reaching a minimum average of just £22/MWh over the month), driven by a combination of reduced electricity demand due to COVID-19 lockdown restrictions and high renewable output. The report notes that when demand is low and renewable output is high, the combination has a pronounced downward effect on wholesale prices.\n\n---\n\n<div>What Remains Uncertain</div>\n- There is no explicit wind generation forecast included in the provided data features, making it difficult to determine whether the forecasting model under-predicted wind output specifically or failed to fully capture the price elasticity under extreme net-demand conditions.\n- Price levels drift significantly between years due to macroeconomic factors (such as fossil fuel and carbon prices), and 2020 was an unusually disrupted year due to pandemic lockdowns, limiting direct historical comparability.",
+  "verification": {
+    "numbers_checked": 18,
+    "numbers_unmatched": [],
+    "quotes_checked": 0,
+    "quotes_unmatched": []
+  },
+  "documents": [
+    {
+      "title": "Drax Electric Insights Q2 2020 (April to June)",
+      "source": "https://reports.electricinsights.co.uk/wp-content/uploads/2020/10/200828_Drax20_Q2_Report_005.pdf"
+    }
+  ],
+  "tools_called": [
+    "get_events",
+    "get_metrics",
+    "search_documents",
+    "get_context"
+  ]
+}

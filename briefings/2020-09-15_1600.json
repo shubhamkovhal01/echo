@@ -1,0 +1,37 @@
+{
+  "start_uk": "2020-09-15 16:00",
+  "end_uk": "2020-09-15 19:00",
+  "weekday": "Tuesday",
+  "flagged_hours": 4,
+  "biggest_miss": 95.9,
+  "question": "Why was the price unusual between 2020-09-15 16:00 and 2020-09-15 19:00 UK time on 15 September 2020? Explain what the data and any documents support.",
+  "model": "gemini-3.5-flash-lite",
+  "generated_at": "2026-12-30T13:57:47+00:00",
+  "briefing": "### What Happened\n\nBetween 2020-09-15 16:00 and 2020-09-15 19:00 UK time, electricity prices in Great Britain were unusually high compared to the model's forecast, triggering four consecutive flagged hours. \n\nThe actual prices, forecasts, and misses during this event were:\n* **16:00**: Actual price £78.14/MWh vs forecast £48.32/MWh (miss: £29.82/MWh, z-score: 4.98)\n* **17:00**: Actual price £123.38/MWh vs forecast £59.05/MWh (miss: £64.33/MWh, z-score: 6.47)\n* **18:00**: Actual price £170.62/MWh vs forecast £74.72/MWh (miss: £95.90/MWh, z-score: 9.11)\n* **19:00**: Actual price £140.00/MWh vs forecast £66.37/MWh (miss: £73.63/MWh, z-score: 6.28)\n\nDuring this period, the flag bar threshold was 4.51 (unitless z-score). \n\n---\n\n### What the Evidence Supports\n\n* **Model Performance Context:** For 2020, the model's mean absolute error (MAE) was £5.09/MWh, with a yesterday-baseline MAE of £6.19/MWh and an overall bias of -1.74 GBP/MWh. The flag rate for 2020 was 2.89%.\n* **Wind and Load Conditions:** Across the four hours, `wind_vs_30d` ranged from 0.19 to 0.26, indicating that wind generation was slightly above its 30-day norm. Actual load ranged between 35,704 MW and 37,444 MW, which was relatively close to or slightly above load forecasts for those hours (load forecasts ranged from 34,412 MW to 35,968 MW). These normal conditions do not explain the extreme upward price misses.\n* **Documented Evidence:** According to *Drax Electric Insights Q3 2020*, September saw a large price spike due to very low margins—meaning the amount of capacity declaring itself available was uncomfortably close to forecast demand. The report explicitly highlights a peak price of £511/MWh on September 15th at 6 pm.\n\n---\n\n### What Remains Uncertain\n\n* There is no explicit wind generation forecast included in the feature set, limiting the model's ability to anticipate sudden wind output drops or changes.\n* Price levels and market dynamics drift between years, and 2020 was an unusual year characterized by shifting demand profiles and plant availability.\n* The exact operational or bidding stack decisions of individual market participants during these tight margin hours are not captured in the quantitative data.",
+  "verification": {
+    "numbers_checked": 30,
+    "numbers_unmatched": [],
+    "quotes_checked": 0,
+    "quotes_unmatched": []
+  },
+  "documents": [
+    {
+      "title": "Drax Electric Insights Q3 2020 (July to September)",
+      "source": "https://reports.electricinsights.co.uk/wp-content/uploads/2020/11/201126_Drax_20Q3_005.pdf"
+    },
+    {
+      "title": "Ofgem: what drives wholesale electricity prices in Britain",
+      "source": "https://ofgem.gov.uk/blog/what-drives-wholesale-electricity-prices-britain"
+    }
+  ],
+  "tools_called": [
+    "get_metrics",
+    "get_forecast",
+    "get_events",
+    "search_documents",
+    "get_context",
+    "get_context",
+    "get_context",
+    "get_context"
+  ]
+}

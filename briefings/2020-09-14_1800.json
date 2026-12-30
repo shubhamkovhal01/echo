@@ -1,0 +1,32 @@
+{
+  "start_uk": "2020-09-14 18:00",
+  "end_uk": "2020-09-14 18:00",
+  "weekday": "Monday",
+  "flagged_hours": 1,
+  "biggest_miss": 52.5,
+  "question": "Why was the price unusual between 2020-09-14 18:00 and 2020-09-14 18:00 UK time on 14 September 2020? Explain what the data and any documents support.",
+  "model": "gemini-3.5-flash-lite",
+  "generated_at": "2026-12-30T13:58:44+00:00",
+  "briefing": "### What Happened\nOn 14 September 2020 at 18:00 UK local time, the actual electricity price was £109.03/MWh against a model forecast of £56.56/MWh, resulting in a miss of +£52.47/MWh. This hour was flagged as an anomaly because its z-score of 6.16 exceeded the model's flag bar threshold of 4.51.\n\nFor context on model performance in 2020:\n- The model used a HistGradientBoosting algorithm with absolute_error loss, retrained monthly.\n- The 2020 mean absolute error (model_mae) was 5.09 GBP/MWh, compared to 6.19 GBP/MWh for the 'yesterday' baseline.\n- The 2020 bias was -1.74 GBP/MWh (indicating prices tended to come in below forecast on average).\n- The 2020 flag rate was 2.89% (with a flag bar threshold $k = 4.51$).\n\n---\n\n### What the Evidence Supports\n- **Load and Wind Conditions:** At 18:00, actual load was 36,232 MW against a forecast of 33,086 MW, and wind generation was 1,459 MW with a `wind_vs_30d` ratio of 0.24 (meaning wind output was at 24% of its 30-day norm). These conditions are consistent with higher demand and lower-than-normal wind generation during the evening peak.\n- **Documented Market Context:** *Drax Electric Insights Q3 2020* notes that September 2020 experienced a large price spike due to very low margins, with available capacity uncomfortably close to forecast demand.\n\n---\n\n### What Remains Uncertain\n- There is no explicit wind forecast included in the available data features (only actual wind and `wind_vs_30d`), making it difficult to determine precisely how much wind generation was anticipated by the model ahead of time.\n- Price levels drift between years, and 2020 was an unusual year shaped by specific market dynamics. \n- While documents discuss tight market margins across September 2020, the precise plant availabilities and bidding behaviors specific to this exact hour cannot be fully determined from the data alone.",
+  "verification": {
+    "numbers_checked": 15,
+    "numbers_unmatched": [],
+    "quotes_checked": 0,
+    "quotes_unmatched": []
+  },
+  "documents": [
+    {
+      "title": "Drax Electric Insights Q3 2020 (July to September)",
+      "source": "https://reports.electricinsights.co.uk/wp-content/uploads/2020/11/201126_Drax_20Q3_005.pdf"
+    },
+    {
+      "title": "Ofgem: what drives wholesale electricity prices in Britain",
+      "source": "https://ofgem.gov.uk/blog/what-drives-wholesale-electricity-prices-britain"
+    }
+  ],
+  "tools_called": [
+    "get_metrics",
+    "get_context",
+    "search_documents"
+  ]
+}

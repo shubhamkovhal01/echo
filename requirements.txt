@@ -1,12 +1,6 @@
-pandas>=2.0
-numpy>=1.24
-scikit-learn>=1.3
-matplotlib>=3.7
-seaborn>=0.12
-holidays>=0.40
-ipykernel>=6.25
-google-genai
-python-dotenv
-requests
-beautifulsoup4
-pypdf
+# Lean file used when the dashboard is deployed (Streamlit Community Cloud installs exactly this).
+# Replace the version numbers with yours: pip freeze | findstr /i "streamlit pandas altair"
+streamlit==1.69.0
+altair==6.4.0
+pandas==3.1.2
+tzdata

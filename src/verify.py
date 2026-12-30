@@ -17,6 +17,7 @@ NOISE = [
     re.compile(rf"{MONTHS}\s+\d{{1,2}}\b", re.I),          # Sept. 15
     re.compile(r"^\s*\d+[.)]\s", re.M),                    # "1. " list markers
     re.compile(r"\b\d+-day\b"),                            # 30-day
+    re.compile(r"\bCOVID-19\b", re.I),                    # the name of the disease, not a quantity
 ]
 
 

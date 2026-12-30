@@ -1,0 +1,36 @@
+{
+  "start_uk": "2020-08-27 17:00",
+  "end_uk": "2020-08-27 19:00",
+  "weekday": "Thursday",
+  "flagged_hours": 2,
+  "biggest_miss": 52.2,
+  "question": "Why was the price unusual between 2020-08-27 17:00 and 2020-08-27 19:00 UK time on 27 August 2020? Explain what the data and any documents support.",
+  "model": "gemini-3.5-flash-lite",
+  "generated_at": "2026-12-30T13:59:07+00:00",
+  "briefing": "### What Happened\nBetween 2020-08-27 17:00 and 2020-08-27 19:00 UK time, electricity prices were unusually high compared with the model's forecast. During this two-hour window, the model flagged specific hours (17:00 and 19:00) as anomalous:\n* **2020-08-27 17:00:** The actual price reached 99.40 GBP/MWh against a forecast of 47.21 GBP/MWh, producing a miss of 52.19 GBP/MWh.\n* **2020-08-27 18:00:** The actual price was 89.94 GBP/MWh against a forecast of 60.09 GBP/MWh, producing a miss of 29.85 GBP/MWh.\n* **2020-08-27 19:00:** The actual price was 83.36 GBP/MWh against a forecast of 55.79 GBP/MWh, producing a miss of 27.57 GBP/MWh.\n\n### What the Evidence Supports\n* **Load and Wind Conditions:** At 17:00, actual electricity load was 37,785 MW (compared to a forecast of 34,570 MW) and wind generation was at 0.75 of its 30-day norm (3,289 MW). At 18:00, load was 36,609 MW (forecast 34,264 MW) with wind at 0.86 of normal (3,744 MW). At 19:00, load was 35,684 MW (forecast 32,560 MW) with wind at 1.17 of normal (5,090 MW). Across the event, the average wind_vs_30d was 0.96. These figures are consistent with a period of moderately elevated demand relative to forecast combined with near-normal wind generation, though load and wind alone do not fully account for the magnitude of the price spikes.\n* **Documented Context:** Documents from *Drax Electric Insights Q3 2020* note that by the end of August 2020, pandemic lockdowns had eased and demand had returned to within 1% of historical levels, while tight margins and low nuclear and plant availability created considerable wholesale price volatility during this period. \n\n### What Remains Uncertain\n* **Model Limitations:** The forecasting model operates with a mean absolute error (MAE) of 5.09 GBP/MWh and a bias of -1.74 GBP/MWh in 2020 (compared to an alternative yesterday-baseline MAE of 6.19 GBP/MWh), using a flag bar z-score threshold of 4.51. \n* **Unobserved Drivers:** The dataset does not include direct wind or solar power forecasts, leaving potential forecast errors in renewable generation unquantified. Furthermore, 2020 was an unusual year characterized by pandemic-related demand shifts, and price levels drift between years, leaving the exact operational interactions of individual plant outages or bidding behaviors during these specific hours uncertain.",
+  "verification": {
+    "numbers_checked": 27,
+    "numbers_unmatched": [],
+    "quotes_checked": 0,
+    "quotes_unmatched": []
+  },
+  "documents": [
+    {
+      "title": "Drax Electric Insights Q3 2020 (July to September)",
+      "source": "https://reports.electricinsights.co.uk/wp-content/uploads/2020/11/201126_Drax_20Q3_005.pdf"
+    },
+    {
+      "title": "Ofgem: what drives wholesale electricity prices in Britain",
+      "source": "https://ofgem.gov.uk/blog/what-drives-wholesale-electricity-prices-britain"
+    }
+  ],
+  "tools_called": [
+    "get_metrics",
+    "get_events",
+    "get_forecast",
+    "search_documents",
+    "get_context",
+    "get_context",
+    "get_context"
+  ]
+}
