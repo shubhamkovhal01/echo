@@ -1,6 +1,10 @@
 {
   "window_days": 30,
-  "days_scored": 0,
-  "hours_scored": 0,
-  "target_coverage": 0.8
+  "days_scored": 1,
+  "hours_scored": 15,
+  "target_coverage": 0.8,
+  "mae_model": 15.334417792254081,
+  "mae_same_as_2d_ago": 15.181084458920747,
+  "coverage": 0.8666666666666667,
+  "mean_band_width": 105.17866666666669
 }
