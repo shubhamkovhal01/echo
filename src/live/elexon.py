@@ -139,12 +139,42 @@ def probe_drivers():
     show("demand day-ahead history, 2022 (evening)", "/forecast/demand/day-ahead/history", {"publishTime": "2022-06-01T18:00Z"})
 
 
+def probe_explain():
+    """Sources that could explain WHY a price moved: plant outages (REMIT), spare capacity (margin), fuel mix, interconnectors."""
+    s = requests.Session()
+
+    def show(label, path, params):
+        r = s.get(BASE + path, params={**params, "format": "json"}, timeout=120)
+        try:
+            body = r.json()
+            recs = body.get("data", body) if isinstance(body, dict) else body
+            n, first = (len(recs), recs[0] if recs else None) if isinstance(recs, list) else ("?", str(recs)[:300])
+        except Exception:
+            n, first = "?", r.text[:300]
+        print(f"\n[{label}] GET {path} {params}\n  HTTP {r.status_code}, records: {n}\n  first: {str(first)[:600]}")
+
+    day, nxt = "2022-09-05T00:00Z", "2022-09-06T00:00Z"
+    print("== plant outages (REMIT): messages whose EVENT overlaps one day ==")
+    show("REMIT by event time", "/remit/list/by-event", {"from": day, "to": nxt})
+    show("REMIT by event time, large units only", "/remit/list/by-event", {"from": day, "to": nxt, "assetType": "Production"})
+    print("\n== margin forecast ==")
+    show("daily margin forecast, history", "/forecast/margin/daily/history", {"publishTime": "2022-09-04T12:00Z"})
+    show("indicated margin day-ahead", "/forecast/indicated/day-ahead/history", {"publishTime": "2022-09-04T17:00Z"})
+    print("\n== generation by fuel (gas, nuclear, interconnectors) ==")
+    show("generation outturn by fuel", "/generation/outturn/summary", {"settlementDateFrom": "2022-09-05", "settlementDateTo": "2022-09-05"})
+    show("generation outturn, from/to", "/generation/outturn/summary", {"from": day, "to": nxt})
+    show("interconnector flows", "/generation/outturn/interconnectors", {"settlementDateFrom": "2022-09-05", "settlementDateTo": "2022-09-05"})
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--probe", action="store_true")
     parser.add_argument("--probe-drivers", action="store_true", help="check wind and demand history endpoints")
+    parser.add_argument("--probe-explain", action="store_true", help="check outage, margin and fuel-mix endpoints")
     args = parser.parse_args()
     if args.probe:
         probe()
     if args.probe_drivers:
         probe_drivers()
+    if args.probe_explain:
+        probe_explain()

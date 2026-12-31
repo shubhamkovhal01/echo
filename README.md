@@ -104,7 +104,9 @@ src/live/analysis.py     replay of every past day, flags, events, metrics
 src/live/experiment.py   compares rule variants and models on the last 90 days
 src/live/diagnose.py     data checks used while investigating the weak model results
 run_live.py              command line for the daily job
-tests/                   9 tests with a fake Elexon server and synthetic prices (no internet)
+generate_briefings.py    runs the agent offline and saves each briefing with its step-by-step trace
+src/ask.py               document Q&A: search, refuse without evidence, cited and fact-checked answer
+tests/                   16 tests with a fake Elexon server and synthetic prices (no internet)
 data/                    saved price, wind and demand history (small, committed so the daily job can extend it)
 live_outputs/            everything the dashboard reads for the live views
 dashboard.py             the Streamlit app

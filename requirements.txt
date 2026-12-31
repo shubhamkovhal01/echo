@@ -1,6 +1,11 @@
 # Lean file used when the dashboard is deployed (Streamlit Community Cloud installs exactly this).
 # Replace the version numbers with yours: pip freeze | findstr /i "streamlit pandas altair"
-streamlit==1.69.0
-altair==6.4.0
-pandas==3.1.2
+streamlit>=1.50
+pandas>=2.2
+altair>=5.4
 tzdata
+# for the "Ask the documents" view (search over the document library)
+numpy
+scikit-learn
+python-dotenv
+google-genai

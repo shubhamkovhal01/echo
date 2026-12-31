@@ -25,6 +25,19 @@ WIND, DEMAND, DEMAND_EXP = "#10b981", "#a78bfa", "#94a3b8"
 alt.data_transformers.disable_max_rows()
 st.set_page_config(page_title="ECHO: GB electricity price intelligence", layout="wide")
 
+# Mobile: let metric cards wrap instead of cutting text with "...", and keep the page margins small.
+st.markdown("""<style>
+[data-testid="stMetricValue"], [data-testid="stMetricLabel"], [data-testid="stMetricLabel"] p,
+[data-testid="stMetricDelta"], [data-testid="stMetricDelta"] div {
+    white-space: normal !important; overflow: visible !important; text-overflow: clip !important;
+    overflow-wrap: anywhere; line-height: 1.25; }
+@media (max-width: 640px) {
+    [data-testid="stMetricValue"] { font-size: 1.5rem !important; }
+    .block-container { padding-left: 0.9rem !important; padding-right: 0.9rem !important; padding-top: 2.5rem !important; }
+    h1 { font-size: 1.6rem !important; }
+}
+</style>""", unsafe_allow_html=True)
+
 
 # ---- data -------------------------------------------------------------------------------------------
 @st.cache_data
@@ -247,6 +260,29 @@ def weekday_chart(d):
 
 
 # ---- briefing panel ---------------------------------------------------------------------------------
+def show_trace(record):
+    """A saved run of the agent: what it was asked, which tools it called, in what order, and what came back."""
+    with st.expander("How the agent got here (saved run)"):
+        st.markdown(f"**Question it was given:** {record.get('question', 'n/a')}")
+        trace = record.get("trace")
+        if trace:
+            for i, step in enumerate(trace, 1):
+                args = ", ".join(f"{k}={v!r}" for k, v in (step.get("args") or {}).items())
+                st.markdown(f"**Step {i}.** `{step['tool']}({args})`")
+                st.caption("Returned: " + str(step.get("result", "")))
+        else:
+            order = record.get("tools_called", [])
+            st.markdown("**Tools it called, in order:** " + (" → ".join(f"`{t}`" for t in order) if order else "none recorded"))
+            st.caption("This older record saved only the tool names. Regenerating it saves the full steps.")
+        st.markdown("**Guardrails on every run**")
+        st.markdown(
+            "- Five read-only tools. It cannot run code, write files or call outside services.\n"
+            "- At most 8 steps, then it must stop.\n"
+            "- Every number must come from a tool result, and the answer is then checked automatically (see above).\n"
+            "- A flag is described as \"consistent with\", never as a cause. If no document supports a reason, it says so.\n"
+            "- Briefings are written offline and saved, so visitors cannot trigger model calls or costs.")
+
+
 def show_briefing(record):
     if record.get("model") == "stub":
         st.warning("This briefing was made by the scripted stand-in model (a template), not a language model.")
@@ -261,6 +297,7 @@ def show_briefing(record):
         st.write("Numbers to double-check:", ", ".join(bad_numbers))
     for quote in bad_quotes:
         st.write(f'Quotation not found in the documents: "{quote}"')
+    show_trace(record)
     docs = record.get("documents", [])
     if docs:
         st.caption("Documents the AI read: " + " · ".join(f"[{d['title']}]({d['source']})" if d.get("source") else d["title"]
@@ -296,6 +333,30 @@ def vs_baseline(mae, base):
     return f"{abs(gain):.0f}% {'better' if gain >= 0 else 'worse'} than 'same as 2 days ago'"
 
 
+def render_provenance(meta):
+    """Where the numbers come from and how fresh they are, shown before anything else on the live view."""
+    if not meta or not meta.get("last_run"):
+        st.caption("**Source:** Elexon Market Index Price (BMRS), hourly. The daily job has not run yet.")
+        return
+    run = pd.Timestamp(meta["last_run"])
+    run = run.tz_localize("UTC") if run.tzinfo is None else run.tz_convert("UTC")
+    run_uk = run.tz_convert(TZ)
+    through = pd.Timestamp(meta["data_through"]) if meta.get("data_through") else None
+    through = (through.tz_localize("UTC") if through is not None and through.tzinfo is None else through)
+    age = pd.Timestamp.now(tz="UTC") - run
+    age_txt = f"{int(age.total_seconds() // 3600)} h ago" if age < pd.Timedelta(days=2) else f"{age.days} days ago"
+    stale = age > pd.Timedelta(hours=36)
+    with st.container(border=True):
+        c = st.columns(3)
+        c[0].markdown("**Source**  \nElexon Market Index Price, via the BMRS Insights API")
+        c[1].markdown(f"**Last refreshed**  \n{run_uk:%a %d %b %H:%M} UK time  \n({run:%H:%M} UTC) · {age_txt}")
+        c[2].markdown("**Real prices up to**  \n" + (f"{through.tz_convert(TZ):%a %d %b %H:%M} UK time" if through is not None else "n/a")
+                      + "  \nTimes shown in UK time (GMT/BST)")
+        if stale:
+            st.warning("The daily job has not refreshed for over 36 hours, so this forecast may be out of date.")
+        st.caption("Contains BMRS data © Elexon Limited copyright and database right. A demonstration of method, not trading advice.")
+
+
 def render_tomorrow(live):
     latest = live.get("forecast_latest")
     if latest is None or latest.empty:
@@ -310,7 +371,7 @@ def render_tomorrow(live):
     k = st.columns(3)
     k[0].metric("Expected average", f"{money(latest['p50'].mean())}/MWh", help="Average of the hourly median forecasts for the day.")
     k[1].metric("Expected peak", f"{money(peak['p50'])}/MWh", help="The most expensive hour in the median forecast.")
-    k[2].metric("Likely range at the peak", f"{money(peak['p10'])} to {money(peak['p90'])}",
+    k[2].metric("Range at the peak", f"{money(peak['p10'])} to {money(peak['p90'])}",
                 help="The real price should land inside this range about 8 times out of 10.")
     st.altair_chart(band_chart(latest), width="stretch")
     st.caption("**Line:** best guess per hour. **Band:** likely range, the real price should land inside it about 8 hours in 10. "
@@ -372,7 +433,7 @@ verify explanations or units, so treat briefings as a well-sourced starting poin
 - The model has no bank-holiday feature yet.
 - The document library is small, so "no documented reason found" is a common and correct answer.
 - The method study ends on 30 Sep 2020. On the newer live data a simple rule beat the trained model, so the live views use the rule.
-- Wind and demand are not connected to the live data yet, so *What drives the price* shows time-of-day and weekday patterns there.
+- On the live data, wind and demand are the actual outturn from Elexon, used only to explain events afterwards, never as forecast inputs.
 """)
     st.subheader("Glossary")
     st.table(pd.DataFrame([
@@ -389,6 +450,87 @@ verify explanations or units, so treat briefings as a well-sourced starting poin
         ("Margin (in briefings)", "Spare generating capacity beyond what is needed. Low margins mean a tight system and higher prices."),
     ], columns=["Term", "Plain meaning"]).set_index("Term"))
 
+
+# ---- ask the documents ------------------------------------------------------------------------------
+MAX_QUESTIONS = 8          # per browser session, so a public link cannot run up an API bill
+
+
+@st.cache_resource(show_spinner="Reading the document library...")
+def get_doc_index(has_key):
+    from src import rag
+    return rag.build_index()
+
+
+def render_ask():
+    import os
+    st.subheader("Ask the documents")
+    st.markdown("A question-and-answer box over a small library of public reports on what moves GB electricity prices "
+                "(Drax results, the system operator's market report, an Ofgem note, mostly 2020). It answers **only from "
+                "those documents**, shows which one, and says so when they do not cover the question. It is document "
+                "search with a checked summary, not an autonomous agent, and it knows nothing about today's prices.")
+    try:
+        key = st.secrets.get("GEMINI_API_KEY", None)
+    except Exception:
+        key = None
+    if key:
+        os.environ["GEMINI_API_KEY"] = key
+    from src import ask as ask_mod
+    from src import rag
+    docs = list(rag.DOCS_DIR.glob("*.txt")) + list(rag.DOCS_DIR.glob("*.md")) if rag.DOCS_DIR.exists() else []
+    if not docs:
+        st.info("This hosted version does not include the document library, because the source reports belong to their "
+                "publishers. To try it, run the project locally: `python fetch_docs.py`, then `streamlit run dashboard.py`. "
+                "The saved briefings in *Method study* show the same idea: which documents the AI read, the link to each, "
+                "and the automatic fact-check.")
+        return
+    index = get_doc_index(bool(os.getenv("GEMINI_API_KEY")))
+    st.caption(f"Library: {len(docs)} documents, {len(index['chunks'])} passages. Search: "
+               + ("meaning-based (embeddings)." if index["backend"] == "gemini" else "word matching.")
+               + (" Answers are written by an AI and fact-checked against the passages." if os.getenv("GEMINI_API_KEY")
+                  else " No AI key is set here, so you get the matching passages themselves."))
+    st.caption("Try: *Why were prices high when wind was low?*  ·  *What did lockdown do to demand?*  ·  *Who won the football?*")
+    history = st.session_state.setdefault("ask_history", [])
+    for turn in history:
+        with st.chat_message("user"):
+            st.write(turn["q"])
+        with st.chat_message("assistant"):
+            show_answer(turn["r"])
+    question = st.chat_input("Ask about what drives GB electricity prices")
+    if not question:
+        return
+    if len(history) >= MAX_QUESTIONS:
+        st.warning(f"That is the limit of {MAX_QUESTIONS} questions per visit. Reload the page to start again.")
+        return
+    generate = ask_mod.gemini_generate if os.getenv("GEMINI_API_KEY") else None
+    with st.chat_message("user"):
+        st.write(question)
+    with st.chat_message("assistant"), st.spinner("Searching the documents..."):
+        result = ask_mod.ask(question, search_fn=lambda q, k: rag.search(q, top_k=k), generate=generate)
+        show_answer(result)
+    if result["status"] != "bad_question":
+        history.append({"q": question, "r": result})
+
+
+def show_answer(r):
+    if r["status"] == "bad_question":
+        st.warning(r["note"])
+        return
+    if r["status"] == "no_evidence":
+        st.warning(r["answer"])
+        return
+    if r["mode"] == "written":
+        st.markdown(r["answer"])
+        st.caption("Written by an AI from the passages below. Numbers and quotations were checked against them. "
+                   "[1] means passage 1.")
+    else:
+        st.markdown("**Relevant passages** (no written answer)")
+        if r.get("note"):
+            st.caption(r["note"])
+    for i, h in enumerate(r["passages"], 1):
+        with st.expander(f"[{i}] {h['title']}  ·  {h['covers']}", expanded=(r["mode"] != "written" and i == 1)):
+            st.write(h["text"])
+            st.caption((f"[Source]({h['source']})" if h.get("source") else "No link") + f"  ·  relevance {h['score']:.2f}")
+
 _SPIKE_STUDY = ("Electricity can't be stored cheaply at scale, so supply has to match demand every hour. When demand is high and "
     "the cheap sources (wind, solar, nuclear) are producing less than usual, the grid leans on more expensive "
     "plants and the price rises. In this data, the biggest spikes are **consistent with** that pattern: wind was "
@@ -404,12 +546,15 @@ _SPIKE_LIVE = ("Electricity can't be stored cheaply at scale, so supply has to m
 
 # ---- header and view switch -------------------------------------------------------------------------
 st.title("ECHO: Britain's electricity price, forecast and explained")
-view = st.radio("View", ["Live forecast", "Past prices", "Method study", "About"], horizontal=True,
+view = st.radio("View", ["Live forecast", "Past prices", "Method study", "Ask the documents", "About"], horizontal=True,
                 label_visibility="collapsed", key="view")
 if view == "Live forecast":
-    st.caption("**Data:** Elexon Market Index Price, hourly, refreshed daily. This is what power actually traded for. "
-               "A demonstration of method, not trading advice.")
-    render_tomorrow(load_live())
+    live = load_live()
+    render_provenance(live.get("live_meta"))
+    render_tomorrow(live)
+    st.stop()
+if view == "Ask the documents":
+    render_ask()
     st.stop()
 if view == "About":
     render_about()
@@ -446,7 +591,7 @@ if STUDY:
 else:
     st.caption(f"**Data:** Elexon Market Index Price, hourly, {data_first:%b %Y} to {last_day:%b %Y}. Every past day was forecast the "
                "way the live job does it, using only prices at least two days old. Hours far from that forecast are flagged "
-               "as unusual. Pick a period on the left.")
+               "as unusual. Pick a period below.")
     top = events.loc[events["biggest_miss"].abs().idxmax(), "start"].normalize() if len(events) else last_day
     PRESETS = {
         "Last 30 days": (last_day - pd.Timedelta(days=29), last_day),
@@ -456,21 +601,14 @@ else:
         "Choose my own dates": None}
     SPIKE_PRESET = "The biggest surprise"
 
-with st.sidebar:
-    st.header("What do you want to look at?")
-    preset = st.radio("Period", list(PRESETS), label_visibility="collapsed")
+with st.container(border=True):
+    st.markdown("**Choose a period**")
+    preset = st.radio("Period", list(PRESETS), horizontal=True, label_visibility="collapsed")
     if PRESETS[preset] is None:
         picked = st.date_input("Dates (UK)", value=(last_day - pd.Timedelta(days=29), last_day),
                                min_value=data_first.date(), max_value=last_day.date())
     else:
         picked = PRESETS[preset]
-    with st.expander("Quick glossary", expanded=False):
-        st.markdown(
-            "**£/MWh**: pounds per megawatt-hour, the wholesale price of electricity.  \n"
-            "**Forecast**: our prediction, made the morning before.  \n"
-            "**Unusual hour**: the price was far from the forecast compared with recent weeks.  \n"
-            "**Wind (% of normal)**: wind power compared with its own last 30 days.  \n"
-            "Full list in the *About* tab.")
 
 if not isinstance(picked, (tuple, list)) or len(picked) != 2:
     st.info("Pick an end date to see the range.")
@@ -568,7 +706,7 @@ with tab_drivers:
 # ---- tab 3: events ----------------------------------------------------------------------------------
 with tab_events:
     if window_events.empty:
-        st.info(f"No unusual events in this period. Try *{SPIKE_PRESET}* or a longer period in the sidebar.")
+        st.info(f"No unusual events in this period. Try *{SPIKE_PRESET}* or a longer period above.")
     else:
         st.markdown("An **event** is one or more consecutive hours where the price was far from the forecast. "
                     "They are ranked by size, biggest first.")

@@ -45,6 +45,34 @@ def documents_used(trace):
     return docs
 
 
+def summarise_trace(trace, max_chars=320):
+    """The agent's run as readable steps: which tool, with what arguments, and a short view of what came back.
+
+    Saved with each briefing so the dashboard can show how the answer was reached. Results are shortened here, but the
+    fact-check (verify.py) always ran on the full results.
+    """
+    steps = []
+    pending = []
+    for msg in trace:
+        if msg["role"] == "assistant":
+            pending = [{"tool": c["name"], "args": c["args"]} for c in msg.get("calls", [])]
+        elif msg["role"] == "tool":
+            step = next((p for p in pending if p["tool"] == msg["name"] and "result" not in p), {"tool": msg["name"], "args": {}})
+            content = msg["content"]
+            if msg["name"] == "search_documents" and isinstance(content, dict):
+                hits = content.get("results", [])
+                step["result"] = (f"{len(hits)} passage(s): " + "; ".join(f"{h['title']} (relevance {h['score']})" for h in hits)
+                                  if hits else "no relevant document found")
+            elif isinstance(content, dict) and "error" in content:
+                step["result"] = "error: " + str(content["error"])[:max_chars]
+            else:
+                text = json.dumps(content, ensure_ascii=False, default=str)
+                step["result"] = text if len(text) <= max_chars else text[:max_chars] + " ..."
+            if step not in steps:
+                steps.append(step)
+    return steps
+
+
 def make_record(event, answer, trace, model_name):
     report = verify_briefing(answer, trace)
     return {
@@ -59,6 +87,7 @@ def make_record(event, answer, trace, model_name):
                          "quotes_unmatched": report["quotes_unmatched"]},
         "documents": documents_used(trace),
         "tools_called": [m["name"] for m in trace if m["role"] == "tool"],
+        "trace": summarise_trace(trace),
     }
 
 
