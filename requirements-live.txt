@@ -1,0 +1,6 @@
+# Used by the daily forecast job (GitHub Actions) and by run_live.py
+pandas>=2.2
+numpy>=1.26
+scikit-learn>=1.5
+holidays>=0.50
+requests>=2.31

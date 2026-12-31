@@ -228,3 +228,6 @@ Data/*.csv
 
 
 .rag_cache/
+# small live-forecast data the daily job needs
+!data/mid_hourly.csv
+!data/drivers_hourly.csv

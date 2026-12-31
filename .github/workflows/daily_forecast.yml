@@ -1,0 +1,31 @@
+# Runs the live forecast every morning and commits the results, so the dashboard updates itself.
+# Free for public repositories. No secrets are needed: the Elexon API is open.
+name: Daily forecast
+
+on:
+  schedule:
+    - cron: "30 7 * * *"        # 07:30 UTC every day, before the 09:00 UK forecast time
+  workflow_dispatch:             # also lets you run it by hand from the Actions tab
+
+permissions:
+  contents: write                # lets the job commit the new files
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-live.txt
+      - run: pip install -r requirements-live.txt
+      - run: python run_live.py
+      - name: Commit results
+        run: |
+          git config user.name "echo-bot"
+          git config user.email "echo-bot@users.noreply.github.com"
+          git add data live_outputs
+          git diff --staged --quiet || (git commit -m "Daily forecast $(date -u +%F)" && git push)

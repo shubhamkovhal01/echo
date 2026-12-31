@@ -14,8 +14,8 @@ import pandas as pd
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
-OUT_DIR = ROOT / "echo_outputs"
-BRIEF_DIR = ROOT / "briefings"
+DEMAND_REF, DEMAND_EXPECT = "what the grid operator expected", "Grid operator's expectation"   # replaced per dataset below
+SIZE_BARS = (50, 100)        # £ gap that makes a surprise "major" and "extreme" (replaced per dataset below)
 TZ = "Europe/London"
 
 # colours chosen to stay readable on both light and dark themes
@@ -28,8 +28,8 @@ st.set_page_config(page_title="ECHO: GB electricity price intelligence", layout=
 
 # ---- data -------------------------------------------------------------------------------------------
 @st.cache_data
-def load_hourly():
-    df = pd.read_csv(OUT_DIR / "hourly.csv")
+def load_hourly(out_dir):
+    df = pd.read_csv(Path(out_dir) / "hourly.csv")
     df["time"] = pd.to_datetime(df["time"], utc=True)
     df["time_uk"] = df["time"].dt.tz_convert(TZ).dt.tz_localize(None)       # UK wall-clock time for display
     df["flag"] = df["flag"].astype(bool)
@@ -38,8 +38,8 @@ def load_hourly():
 
 
 @st.cache_data
-def load_events():
-    ev = pd.read_csv(OUT_DIR / "events.csv")
+def load_events(out_dir):
+    ev = pd.read_csv(Path(out_dir) / "events.csv")
     for col in ("start", "end"):
         ev[col] = pd.to_datetime(ev[col], utc=True).dt.tz_convert(TZ).dt.tz_localize(None)
     ev["bank_holiday"] = ev["bank_holiday"].fillna("")
@@ -47,17 +47,36 @@ def load_events():
 
 
 @st.cache_data
-def load_metrics():
-    return json.loads((OUT_DIR / "metrics.json").read_text())
+def load_metrics(out_dir):
+    return json.loads((Path(out_dir) / "metrics.json").read_text())
 
 
 @st.cache_data(ttl=60)
-def load_briefings():
+def load_briefings(brief_dir):
     records = {}
-    for path in sorted(BRIEF_DIR.glob("*.json")):
+    for path in sorted(Path(brief_dir).glob("*.json")):
         record = json.loads(path.read_text(encoding="utf-8"))
         records[record["start_uk"]] = record
     return records
+
+
+LIVE_DIR = ROOT / "live_outputs"
+
+
+@st.cache_data(ttl=300)
+def load_live():
+    """Everything the daily job writes. Any file may be missing before the first run, so each is optional."""
+    live = {}
+    for name in ("forecast_latest", "backtest", "scoreboard"):
+        path = LIVE_DIR / f"{name}.csv"
+        if path.exists():
+            df = pd.read_csv(path)
+            df["time_uk"] = pd.to_datetime(df["time"], utc=True).dt.tz_convert(TZ).dt.tz_localize(None)
+            live[name] = df
+    for name in ("live_metrics", "backtest_metrics", "live_meta"):
+        path = LIVE_DIR / f"{name}.json"
+        live[name] = json.loads(path.read_text()) if path.exists() else None
+    return live
 
 
 # ---- plain-English helpers ----------------------------------------------------------------------------
@@ -80,8 +99,8 @@ def money(x, signed=False):
 
 
 def size_of_surprise(miss):
-    m = abs(miss)
-    return "Extreme" if m >= 100 else "Major" if m >= 50 else "Notable"
+    m, (major, extreme) = abs(miss), SIZE_BARS
+    return "Extreme" if m >= extreme else "Major" if m >= major else "Notable"
 
 
 SIZE_COLOUR = {"Extreme": "red", "Major": "orange", "Notable": "blue"}
@@ -103,13 +122,18 @@ def demand_phrase(actual, expected):
         return "Demand figures not available"
     pct = (actual / expected - 1) * 100
     if abs(pct) < 2:
-        return "Demand was close to what the grid operator expected"
-    return f"Demand was {abs(pct):.0f}% {'above' if pct > 0 else 'below'} what the grid operator expected"
+        return f"Demand was close to {DEMAND_REF}"
+    return f"Demand was {abs(pct):.0f}% {'above' if pct > 0 else 'below'} {DEMAND_REF}"
 
 
 def peak_row(hourly, event):
     rows = hourly[(hourly["time_uk"] >= event["start"]) & (hourly["time_uk"] <= event["end"])]
     return rows.loc[rows["miss"].abs().idxmax()]
+
+
+def day_note(row):
+    note = row["weekday"] + (f", bank holiday: {row['bank_holiday']}" if row["bank_holiday"] else "")
+    return f"{note}. Typical miss in the previous four weeks: {money(row['typical'])}."
 
 
 def headline(row):
@@ -189,7 +213,7 @@ def wind_chart(d):
 
 
 def demand_chart(d):
-    return line_chart(d, ["load_actual", "load_forecast"], ["Actual demand", "Grid operator's expectation"],
+    return line_chart(d, ["load_actual", "load_forecast"], ["Actual demand", DEMAND_EXPECT],
                       [DEMAND, DEMAND_EXP], [[1, 0], [5, 4]], "Demand (megawatts)", height=230, zero=False,
                       tooltip_fmt=",.0f")
 
@@ -209,6 +233,17 @@ def day_shape_chart(d):
         strokeDash=alt.StrokeDash("Series:N", scale=alt.Scale(domain=names, range=[[1, 0], [6, 4]]), legend=None),
         tooltip=[alt.Tooltip("hour:Q", title="Hour"), "Series:N", alt.Tooltip("value:Q", format=".1f", title="£/MWh")],
     ).properties(height=260)
+
+
+def weekday_chart(d):
+    order = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    g = d.groupby("weekday")["price"].mean().reindex(order).dropna().reset_index()
+    base = alt.Chart(g).encode(x=alt.X("weekday:N", sort=order, title=None, axis=alt.Axis(labelColor=ink(), labelAngle=0)),
+                               y=alt.Y("price:Q", title="Average price (£/MWh)"))
+    bars = base.mark_bar(color=ACTUAL, cornerRadiusTopLeft=4, cornerRadiusTopRight=4).encode(
+        tooltip=["weekday:N", alt.Tooltip("price:Q", title="£/MWh", format=".1f")])
+    text = base.mark_text(dy=-8, color=ink(), fontWeight="bold").encode(text=alt.Text("price:Q", format=".0f"))
+    return (bars + text).properties(height=260)
 
 
 # ---- briefing panel ---------------------------------------------------------------------------------
@@ -236,17 +271,190 @@ def show_briefing(record):
                "catch a wrong explanation. A flag says the price was unusual versus the forecast, not why.")
 
 
-# ---- load -------------------------------------------------------------------------------------------
-hourly, events, metrics, briefings = load_hourly(), load_events(), load_metrics(), load_briefings()
-data_first, last_day = hourly["time_uk"].min().normalize(), hourly["time_uk"].max().normalize()
 
-PRESETS = {
-    "Latest month (September 2020)": (last_day - pd.Timedelta(days=29), last_day),
-    "The September 2020 price spikes": (pd.Timestamp("2020-09-10"), pd.Timestamp("2020-09-24")),
-    "Lockdown spring 2020": (pd.Timestamp("2020-04-01"), pd.Timestamp("2020-06-30")),
-    "All of 2019": (pd.Timestamp("2019-01-01"), pd.Timestamp("2019-12-31")),
-    "Choose my own dates": None,
-}
+# ---- the live "tomorrow" tab ----------------------------------------------------------------------------
+def band_chart(d, actual=None, height=300):
+    """Shaded 80% range, median line, and (optionally) what the price really did."""
+    d = d.copy()
+    band = alt.Chart(d).mark_area(color=FORECAST, opacity=0.22).encode(
+        x=time_axis(d), y=alt.Y("p10:Q", title="Price (£ per megawatt-hour)", scale=alt.Scale(zero=False)), y2="p90:Q")
+    med = alt.Chart(d).mark_line(color=FORECAST, strokeWidth=2.5).encode(
+        x=time_axis(d), y="p50:Q",
+        tooltip=[alt.Tooltip("time_uk:T", title="UK time", format="%a %d %b %H:%M"),
+                 alt.Tooltip("p10:Q", title="Low end £/MWh", format=".0f"), alt.Tooltip("p50:Q", title="Expected £/MWh", format=".0f"),
+                 alt.Tooltip("p90:Q", title="High end £/MWh", format=".0f")])
+    layers = [band, med]
+    if actual is not None:
+        layers.append(alt.Chart(actual).mark_line(color=ACTUAL, strokeWidth=1.8).encode(
+            x=time_axis(actual), y="y:Q", tooltip=[alt.Tooltip("time_uk:T", format="%a %d %b %H:%M"),
+                                                    alt.Tooltip("y:Q", title="Real price £/MWh", format=".0f")]))
+    return alt.layer(*layers).properties(height=height)
+
+
+def vs_baseline(mae, base):
+    gain = (1 - mae / base) * 100
+    return f"{abs(gain):.0f}% {'better' if gain >= 0 else 'worse'} than 'same as 2 days ago'"
+
+
+def render_tomorrow(live):
+    latest = live.get("forecast_latest")
+    if latest is None or latest.empty:
+        st.info("The live forecast has not been generated yet. Run `python run_live.py` once, or let the daily job "
+                "run (see the README). This tab then shows tomorrow's price with a likely range.")
+        return
+    meta = live.get("live_meta") or {}
+    day = latest["time_uk"].iloc[0].normalize()
+    peak = latest.loc[latest["p50"].idxmax()]
+    st.markdown(f"### {day:%A %d %B}: expected to average **{money(latest['p50'].mean())} per MWh**, "
+                f"peaking around **{hour_label(peak['time_uk']).split(', ')[1]}** at about **{money(peak['p50'])}**.")
+    k = st.columns(3)
+    k[0].metric("Expected average", f"{money(latest['p50'].mean())}/MWh", help="Average of the hourly median forecasts for the day.")
+    k[1].metric("Expected peak", f"{money(peak['p50'])}/MWh", help="The most expensive hour in the median forecast.")
+    k[2].metric("Likely range at the peak", f"{money(peak['p10'])} to {money(peak['p90'])}",
+                help="The real price should land inside this range about 8 times out of 10.")
+    st.altair_chart(band_chart(latest), width="stretch")
+    st.caption("**Line:** best guess per hour. **Band:** likely range, the real price should land inside it about 8 hours in 10. "
+               + ("**Method:** " + meta["method_description"] + " " if meta.get("method_description") else "")
+               + "Issued " + (str(meta.get("last_run", ""))[:16].replace("T", " ") + " UTC." if meta else "recently."))
+
+    st.subheader("Has this been reliable?")
+    live_m, bt_m = live.get("live_metrics"), live.get("backtest_metrics")
+    left, right = st.columns(2)
+    with left, st.container(border=True):
+        st.markdown("#### Live record")
+        if live_m and live_m.get("days_scored"):
+            n = live_m["days_scored"]
+            st.metric(f"Typical error, {n} day{'s' if n != 1 else ''} scored", f"{money(live_m['mae_model'])}/MWh",
+                      delta=vs_baseline(live_m["mae_model"], live_m["mae_same_as_2d_ago"]), delta_color="off")
+            st.caption(f"The real price landed inside the range **{live_m['coverage'] * 100:.0f}%** of the time (target 80%). "
+                       "Each forecast is saved once, before the day happens, and never edited."
+                       + (" **Only a few days so far, so it is too early to judge.**" if n < 14 else ""))
+        else:
+            st.write("Not enough history yet. Forecasts are saved before each day and scored as real prices arrive.")
+    with right, st.container(border=True):
+        st.markdown("#### Dress rehearsal")
+        if bt_m:
+            st.metric(f"Typical error, last {bt_m['days']} days", f"{money(bt_m['mae_model'])}/MWh",
+                      delta=vs_baseline(bt_m["mae_model"], bt_m["mae_same_as_2d_ago"]), delta_color="off")
+            st.caption(f"Forecasting each past day using only what was known the day before, the real price landed "
+                       f"inside the range **{bt_m['coverage_calibrated'] * 100:.0f}%** of the time (target 80%).")
+        else:
+            st.write("The rehearsal has not been run yet.")
+    bt = live.get("backtest")
+    if bt is not None and not bt.empty:
+        st.markdown("**The last two weeks, forecast vs what really happened**")
+        recent = bt[bt["time_uk"] >= bt["time_uk"].max() - pd.Timedelta(days=14)]
+        st.altair_chart(band_chart(recent, actual=recent), width="stretch")
+        st.caption("Amber: real price. Blue: forecast made the day before. Amber outside the band means the market surprised us.")
+
+# ---- about ------------------------------------------------------------------------------------------
+def render_about():
+    st.markdown("""
+**Three views.** *Live forecast* predicts tomorrow's price with a calibrated likely range. *Past prices* replays every
+day since 2022 the same way and studies the surprises. Both use the Elexon Market Index. *Method study* is where the
+approach was developed: a trained model, unusual-hour flags and AI briefings on 2019 to September 2020 day-ahead auction
+prices. That is a different price series, so its numbers are not comparable.
+
+**How the method works** (shown on the 2019-2020 data). A forecast made at 09:00 UK time on the day before delivery, for each hour of the next day, using
+only information available then (prices up to the previous day, and the calendar). A flag means an hour's price was
+unusually far from that forecast compared with recent weeks. **A flag is not a cause.** Briefings use "consistent with"
+wording because the data cannot prove why a price moved.
+
+**How the AI briefings are made.** A language model (Gemini) can call five tools: forecast, events, hour-by-hour
+context, accuracy figures, and a search of public documents. Every number it states must come from a tool result, and
+an automatic check compares the numbers and quotations in each briefing with those results. The check does not
+verify explanations or units, so treat briefings as a well-sourced starting point, not a verdict.
+
+**Known limits**
+- The model has no wind forecast, gas or carbon price, or plant outage data. These drive many price spikes.
+- Price levels drift between years (2018 was high, 2020 low), and the model cannot predict beyond what it has seen.
+- 2020 was unusual (COVID demand, windy weekends), so its flags are not typical.
+- The model has no bank-holiday feature yet.
+- The document library is small, so "no documented reason found" is a common and correct answer.
+- The method study ends on 30 Sep 2020. On the newer live data a simple rule beat the trained model, so the live views use the rule.
+- Wind and demand are not connected to the live data yet, so *What drives the price* shows time-of-day and weekday patterns there.
+""")
+    st.subheader("Glossary")
+    st.table(pd.DataFrame([
+        ("Megawatt-hour (MWh)", "A unit of electrical energy. Wholesale electricity is priced in pounds per MWh (£/MWh)."),
+        ("Day-ahead price", "The price agreed the day before for each hour of delivery."),
+        ("Forecast", "Our prediction of that price, made at 9am the day before."),
+        ("Miss / surprise", "Real price minus forecast. Positive means the price was higher than we predicted."),
+        ("Typical forecast error (MAE)", "The average size of the miss across all hours. Lower is better."),
+        ("Unusual hour (flag)", "An hour whose miss is much bigger than normal for recent weeks. It describes size, not cause."),
+        ("Event", "A run of consecutive unusual hours, treated as one occurrence."),
+        ("Wind (% of normal)", "Wind power compared with its own average over the previous 30 days."),
+        ("Bias", "Whether the forecast tends to be too high or too low on average."),
+        ("Baseline", "A simple comparison rule: the price at the same hour yesterday."),
+        ("Margin (in briefings)", "Spare generating capacity beyond what is needed. Low margins mean a tight system and higher prices."),
+    ], columns=["Term", "Plain meaning"]).set_index("Term"))
+
+_SPIKE_STUDY = ("Electricity can't be stored cheaply at scale, so supply has to match demand every hour. When demand is high and "
+    "the cheap sources (wind, solar, nuclear) are producing less than usual, the grid leans on more expensive "
+    "plants and the price rises. In this data, the biggest spikes are **consistent with** that pattern: wind was "
+    "far below its normal level and demand was high. The Drax *Electric Insights* report for the quarter "
+    "describes the same September spike as caused by very low margins (the spare capacity left in the system). "
+    "That is context, not proof for any one hour: we don't have data on power-plant outages, gas prices or "
+    "bidding behaviour.")
+_SPIKE_LIVE = ("Electricity can't be stored cheaply at scale, so supply has to match demand every hour. When demand is high and "
+    "cheap sources (wind, solar, nuclear) produce less than usual, the grid leans on more expensive plants and the price "
+    "rises. A forecast built only from past prices cannot see that happening, so these spikes mostly surprise it. That is "
+    "why they are flagged rather than predicted. This is context, not proof for any one hour: wind, demand, plant outages "
+    "and gas prices are not in this dataset yet.")
+
+# ---- header and view switch -------------------------------------------------------------------------
+st.title("ECHO: Britain's electricity price, forecast and explained")
+view = st.radio("View", ["Live forecast", "Past prices", "Method study", "About"], horizontal=True,
+                label_visibility="collapsed", key="view")
+if view == "Live forecast":
+    st.caption("**Data:** Elexon Market Index Price, hourly, refreshed daily. This is what power actually traded for. "
+               "A demonstration of method, not trading advice.")
+    render_tomorrow(load_live())
+    st.stop()
+if view == "About":
+    render_about()
+    st.stop()
+
+# the two analysis views run the same four tabs on different data
+STUDY = view == "Method study"
+OUT_DIR = ROOT / ("echo_outputs" if STUDY else "live_outputs/analysis")
+BRIEF_DIR = ROOT / ("briefings" if STUDY else "live_outputs/briefings")
+if not (OUT_DIR / "hourly.csv").exists():
+    st.info("The analysis of the live data has not been built yet. Run `python run_live.py` (or `python -m src.live.analysis`) once.")
+    st.stop()
+hourly, events = load_hourly(str(OUT_DIR)), load_events(str(OUT_DIR))
+metrics, briefings = load_metrics(str(OUT_DIR)), load_briefings(str(BRIEF_DIR))
+data_first, last_day = hourly["time_uk"].min().normalize(), hourly["time_uk"].max().normalize()
+SIZE_BARS = tuple(metrics.get("size_bars", SIZE_BARS))
+DEMAND_REF = metrics.get("demand_reference", DEMAND_REF)
+DEMAND_EXPECT = metrics.get("demand_expect_label", DEMAND_EXPECT)
+HAS_DRIVERS = bool(hourly["wind_vs_30d"].notna().any())
+BASELINE = metrics.get("baseline_label", "same as yesterday")
+FORECAST_NAME = metrics.get("forecast_label", "Our model")
+
+if STUDY:
+    st.caption(f"**Data:** day-ahead auction price (Open Power System Data), hourly, {data_first:%b %Y} to {last_day:%b %Y}. "
+               "This is where the method was developed: a trained model, unusual-hour flags and AI briefings. The same "
+               "idea is then applied to the live data in **Past prices**.")
+    PRESETS = {
+        "Latest month (September 2020)": (last_day - pd.Timedelta(days=29), last_day),
+        "The September 2020 price spikes": (pd.Timestamp("2020-09-10"), pd.Timestamp("2020-09-24")),
+        "Lockdown spring 2020": (pd.Timestamp("2020-04-01"), pd.Timestamp("2020-06-30")),
+        "All of 2019": (pd.Timestamp("2019-01-01"), pd.Timestamp("2019-12-31")),
+        "Choose my own dates": None}
+    SPIKE_PRESET = "The September 2020 price spikes"
+else:
+    st.caption(f"**Data:** Elexon Market Index Price, hourly, {data_first:%b %Y} to {last_day:%b %Y}. Every past day was forecast the "
+               "way the live job does it, using only prices at least two days old. Hours far from that forecast are flagged "
+               "as unusual. Pick a period on the left.")
+    top = events.loc[events["biggest_miss"].abs().idxmax(), "start"].normalize() if len(events) else last_day
+    PRESETS = {
+        "Last 30 days": (last_day - pd.Timedelta(days=29), last_day),
+        "Last 90 days": (last_day - pd.Timedelta(days=89), last_day),
+        "Last 12 months": (last_day - pd.Timedelta(days=364), last_day),
+        "The biggest surprise": (top - pd.Timedelta(days=3), top + pd.Timedelta(days=3)),
+        "Choose my own dates": None}
+    SPIKE_PRESET = "The biggest surprise"
 
 with st.sidebar:
     st.header("What do you want to look at?")
@@ -259,7 +467,7 @@ with st.sidebar:
     with st.expander("Quick glossary", expanded=False):
         st.markdown(
             "**£/MWh**: pounds per megawatt-hour, the wholesale price of electricity.  \n"
-            "**Forecast**: our prediction, made at 9am the day before.  \n"
+            "**Forecast**: our prediction, made the morning before.  \n"
             "**Unusual hour**: the price was far from the forecast compared with recent weeks.  \n"
             "**Wind (% of normal)**: wind power compared with its own last 30 days.  \n"
             "Full list in the *About* tab.")
@@ -279,22 +487,17 @@ ranked = window_events.reindex(window_events["biggest_miss"].abs().sort_values(a
 peaks = [peak_row(hourly, e) for _, e in ranked.iterrows()]
 last_shown = (hi - pd.Timedelta(days=1)).normalize()
 
-# ---- header -----------------------------------------------------------------------------------------
-st.title("ECHO: can we predict Britain's electricity price?")
-st.markdown("Every hour, the price of electricity for the next day is set in a wholesale market. ECHO **predicts that "
-            "price the morning before**, **flags hours where it was badly wrong**, and an AI assistant explains what "
-            "the evidence does and doesn't tell us. Pick a period on the left.")
-
-tab_story, tab_drivers, tab_events, tab_trust, tab_about = st.tabs(
-    ["1 · The story", "2 · What drives the price", "3 · Unusual events", "4 · Can we trust the forecast?", "About and glossary"])
+tab_story, tab_drivers, tab_events, tab_trust = st.tabs(
+    ["Story", "What drives the price", "Unusual events", "Can we trust it?"])
 
 # ---- tab 1: the story -------------------------------------------------------------------------------
 with tab_story:
     mae, avg = window["miss"].abs().mean(), window["price"].mean()
     n_flag, n_ev = int(window["flag"].sum()), len(window_events)
     story = (f"From **{lo:%d %b %Y}** to **{last_shown:%d %b %Y}**, electricity in Great Britain cost "
-             f"**{money(avg)} per megawatt-hour** on average. Our forecast was usually close: in a typical hour it was "
-             f"off by about **{money(mae)}**.")
+             f"**{money(avg)} per megawatt-hour** on average. "
+             + ("Our forecast was usually close: in a typical hour it was " if mae / avg < 0.2 else "In a typical hour our forecast was ")
+             + f"off by about **{money(mae)}**.")
     if n_ev:
         top = peaks[0]
         story += (f" But **{n_flag} hours** were far from the forecast, grouped into **{n_ev} unusual "
@@ -321,39 +524,51 @@ with tab_story:
                "and the labels name the biggest ones. You can zoom with the scroll wheel and drag to pan.")
 
     with st.expander("Why do prices spike? (plain-English background)"):
-        st.markdown(
-            "Electricity can't be stored cheaply at scale, so supply has to match demand every hour. When demand is high and "
-            "the cheap sources (wind, solar, nuclear) are producing less than usual, the grid leans on more expensive "
-            "plants and the price rises. In this data, the biggest spikes are **consistent with** that pattern: wind was "
-            "far below its normal level and demand was high. The Drax *Electric Insights* report for the quarter "
-            "describes the same September spike as caused by very low margins (the spare capacity left in the system). "
-            "That is context, not proof for any one hour: we don't have data on power-plant outages, gas prices or "
-            "bidding behaviour.")
+        st.markdown(_SPIKE_STUDY if STUDY else _SPIKE_LIVE)
 
 # ---- tab 2: drivers ---------------------------------------------------------------------------------
 with tab_drivers:
-    st.markdown("Prices depend heavily on **how much wind is blowing** and **how much electricity people are using**. "
-                "Here are both for the same period.")
-    left, right = st.columns(2)
+    if HAS_DRIVERS:
+        st.markdown("Prices depend heavily on **how much wind is blowing** and **how much electricity people are using**. "
+                    "Here are both for the same period.")
+        left, right = st.columns(2)
+        with left:
+            st.subheader("Wind power")
+            st.altair_chart(wind_chart(window), width="stretch")
+            st.caption("100% is a normal level of wind compared with the previous 30 days. **Below 100% means calmer than "
+                       "usual**, which tends to push prices up.")
+        with right:
+            st.subheader("Demand")
+            st.altair_chart(demand_chart(window), width="stretch")
+            st.caption("Violet is real demand. Grey dashed is " + ("what the grid operator expected the day before" if STUDY else
+                       "its usual level for each hour (the average of the same hour on the same kind of day over the previous four weeks)")
+                       + ". Demand rises on cold, dark evenings.")
+        dv = metrics.get("drivers")
+        if dv and not STUDY:
+            lo, al = dv["low_wind_share_in_high_flagged"] * 100, dv["low_wind_share_all"] * 100
+            verdict = ("That is consistent with low wind pushing prices above the forecast." if lo > 1.3 * al else
+                       "So low wind alone does not explain these surprises.")
+            st.info(f"**What the data says:** of the {dv['high_flagged_hours']:,} unusually expensive hours since "
+                    f"{metrics['first_day'][:4]}, **{lo:.0f}%** had wind below 70% of normal, compared with **{al:.0f}%** of all hours. {verdict}")
+    else:
+        st.markdown("Wind and demand are the biggest drivers of price, but they are **not connected to this dataset yet**. "
+                    "Until they are, here are the patterns that need no extra data: **time of day** and **day of the week**.")
+    left, right = st.columns(2) if not HAS_DRIVERS else (st.container(), st.container())
     with left:
-        st.subheader("Wind power")
-        st.altair_chart(wind_chart(window), width="stretch")
-        st.caption("100% is a normal level of wind compared with the previous 30 days. **Below 100% means calmer than "
-                   "usual**, which tends to push prices up.")
-    with right:
-        st.subheader("Demand")
-        st.altair_chart(demand_chart(window), width="stretch")
-        st.caption("Violet is real demand and grey dashed is what the grid operator expected the day before. Demand "
-                   "rises on cold, dark evenings.")
-    st.subheader("A typical day")
-    st.altair_chart(day_shape_chart(window), width="stretch")
-    st.caption("Average price at each hour of the day over the period. Most days have a morning bump and an evening "
-               "peak when people cook and switch on lights and heating. Our forecast follows this daily shape well.")
+        st.subheader("A typical day")
+        st.altair_chart(day_shape_chart(window), width="stretch")
+        st.caption("Average price at each hour of the day over the period. Most days have a morning bump and an evening "
+                   "peak when people cook and switch on lights and heating. Our forecast follows this daily shape well.")
+    if not HAS_DRIVERS:
+        with right:
+            st.subheader("A typical week")
+            st.altair_chart(weekday_chart(window), width="stretch")
+            st.caption("Average price by day of the week over the period. Weekends are usually cheaper because businesses use less power.")
 
 # ---- tab 3: events ----------------------------------------------------------------------------------
 with tab_events:
     if window_events.empty:
-        st.info("No unusual events in this period. Try *The September 2020 price spikes* in the sidebar.")
+        st.info(f"No unusual events in this period. Try *{SPIKE_PRESET}* or a longer period in the sidebar.")
     else:
         st.markdown("An **event** is one or more consecutive hours where the price was far from the forecast. "
                     "They are ranked by size, biggest first.")
@@ -364,10 +579,11 @@ with tab_events:
                 st.markdown(f":{SIZE_COLOUR[size]}[**{size} surprise**]")
                 st.markdown(f"#### {hour_label(pk['time_uk'])}")
                 st.write(headline(pk))
-                st.caption(wind_phrase(pk["wind_vs_30d"]) + "  \n" + demand_phrase(pk["load_actual"], pk["load_forecast"]))
+                st.caption(wind_phrase(pk["wind_vs_30d"]) + "  \n" + demand_phrase(pk["load_actual"], pk["load_forecast"])
+                           if HAS_DRIVERS else day_note(pk))
                 st.caption("✔ AI briefing ready" if f"{ev['start']:%Y-%m-%d %H:%M}" in briefings else "No AI briefing yet")
-        st.caption("Size of surprise is a simple scale of our own: **notable** under £50, **major** £50 or more, "
-                   "**extreme** £100 or more away from the forecast, per megawatt-hour.")
+        st.caption(f"Size of surprise is a simple scale of our own: **notable** under £{SIZE_BARS[0]:.0f}, **major** £{SIZE_BARS[0]:.0f} or more, "
+                   f"**extreme** £{SIZE_BARS[1]:.0f} or more away from the forecast, per megawatt-hour.")
 
         st.subheader("Look closer at one event")
         labels = [f"{hour_label(p['time_uk'])}  |  {size_of_surprise(p['miss'])}  |  price {money(p['price'])} vs {money(p['forecast'])} expected"
@@ -385,9 +601,15 @@ with tab_events:
             f = st.columns(3)
             f[0].metric("Price vs forecast", f"{money(pk['price'])} vs {money(pk['forecast'])}",
                         help="Actual price and the forecast at the most surprising hour of the event.")
-            f[1].metric("Wind power", f"{pk['wind_vs_30d'] * 100:.0f}% of normal",
-                        help="Wind output compared with its own average over the previous 30 days.")
-            f[2].metric("Demand", demand_phrase(pk["load_actual"], pk["load_forecast"]).replace("Demand was ", "").capitalize())
+            if HAS_DRIVERS:
+                f[1].metric("Wind power", f"{pk['wind_vs_30d'] * 100:.0f}% of normal",
+                            help="Wind output compared with its own average over the previous 30 days.")
+                f[2].metric("Demand", demand_phrase(pk["load_actual"], pk["load_forecast"]).replace("Demand was ", "").capitalize())
+            else:
+                f[1].metric("Typical miss then", f"{money(pk['typical'])}/MWh",
+                            help="The average size of the forecast's miss over the previous four weeks. This event was at least "
+                                 f"{metrics.get('flag_bar_k', 0):g} times that.")
+                f[2].metric("Day", pk["weekday"] + (" (bank holiday)" if pk["bank_holiday"] else ""))
             if event["bank_holiday"]:
                 st.caption(f"This was a bank holiday: {event['bank_holiday']}.")
 
@@ -396,8 +618,12 @@ with tab_events:
         if record:
             show_briefing(record)
         else:
-            st.info("No AI briefing has been written for this event yet. Create one with:  "
-                    f'`python generate_briefings.py --event "{event["start"]:%Y-%m-%d %H:%M}"`')
+            if STUDY:
+                st.info("No AI briefing has been written for this event yet. Create one with:  "
+                        f'`python generate_briefings.py --event "{event["start"]:%Y-%m-%d %H:%M}"`')
+            else:
+                st.info("AI briefings for the live data are not written yet. They need documents from 2022 onwards for the "
+                        "assistant to search, which is the next step. The 2020 briefings are in the *Method study* view.")
 
         with st.expander("See all events in this period as a table"):
             st.dataframe(pd.DataFrame({
@@ -405,30 +631,37 @@ with tab_events:
                 "Unusual hours": ranked["flagged_hours"],
                 "Biggest miss (£/MWh)": ranked["biggest_miss"],
                 "Direction": ranked["direction"],
-                "Wind (% of normal)": (ranked["avg_wind_vs_30d"] * 100).round(0),
+                **({"Wind (% of normal)": (ranked["avg_wind_vs_30d"] * 100).round(0)} if HAS_DRIVERS else {}),
                 "AI briefing": ["yes" if f"{s:%Y-%m-%d %H:%M}" in briefings else "-" for s in ranked["start"]],
             }), width="stretch", hide_index=True)
 
 # ---- tab 4: trust -----------------------------------------------------------------------------------
 with tab_trust:
     years = sorted(k for k in metrics if k.isdigit())
-    st.markdown("We tested the forecast on **2019 and Jan–Sep 2020**, data it never saw while learning. "
-                "To judge it fairly we compare it with a simple rule: *predict that the price will be the same as yesterday at "
-                "this hour*.")
+    if STUDY:
+        st.markdown("We tested the forecast on **2019 and Jan–Sep 2020**, data it never saw while learning. "
+                    "To judge it fairly we compare it with a simple rule: *predict that the price will be the same as yesterday at "
+                    "this hour*.")
+    else:
+        st.markdown(f"We replayed **{metrics['first_day']} to {metrics['last_day']}** one day at a time, forecasting each day using "
+                    "only information from at least two days earlier, then compared with what happened. To judge it fairly we "
+                    "compare it with a simple rule: *predict the same price as 2 days ago at this hour*.")
     cols = st.columns(len(years))
     for col, y in zip(cols, years):
         m = metrics[y]
         gain = (1 - m["model_mae"] / m["yesterday_mae"]) * 100
+        note = m.get("note") or (" (to September)" if STUDY and y == "2020" else "")
         with col.container(border=True):
-            st.markdown(f"#### {y}" + (" (to September)" if y == "2020" else ""))
+            st.markdown(f"#### {y}" + (f" ({note})" if note and not note.startswith(" (") else note))
             st.metric("Our forecast is off by", f"{money(m['model_mae'])}/MWh",
-                      delta=f"{gain:.0f}% closer than 'same as yesterday'", help="Average gap between forecast and real price, per hour.")
-            st.caption(f"'Same as yesterday' would be off by {money(m['yesterday_mae'])}/MWh. "
+                      delta=f"{gain:.0f}% closer than '{BASELINE}'", help="Average gap between forecast and real price, per hour.")
+            st.caption(f"'{BASELINE.capitalize()}' would be off by {money(m['yesterday_mae'])}/MWh. "
                        f"On average, real prices came in {money(abs(m['bias']))} {'below' if m['bias'] < 0 else 'above'} the forecast. "
-                       f"{m['flag_rate'] * 100:.1f}% of hours were flagged as unusual.")
+                       f"{m['flag_rate'] * 100:.1f}% of hours were flagged as unusual."
+                       + (f" The real price landed inside the likely range {m['coverage'] * 100:.0f}% of the time (target 80%)." if "coverage" in m else ""))
     long = pd.DataFrame([{"Year": y, "Forecast": n, "Error": metrics[y][k]}
-                         for y in years for n, k in [("Same as yesterday", "yesterday_mae"), ("Our model", "model_mae")]])
-    order = ["Same as yesterday", "Our model"]
+                         for y in years for n, k in [(BASELINE.capitalize(), "yesterday_mae"), (FORECAST_NAME, "model_mae")]])
+    order = [BASELINE.capitalize(), FORECAST_NAME]
     base = alt.Chart(long).encode(
         x=alt.X("Forecast:N", title=None, sort=order, axis=alt.Axis(labelColor=ink(), labelAngle=0)),
         y=alt.Y("Error:Q", title="Average error (£/MWh), lower is better"))
@@ -438,47 +671,19 @@ with tab_trust:
     text = base.mark_text(dy=-8, color=ink(), fontWeight="bold").encode(text=alt.Text("Error:Q", format=".2f"))
     st.altair_chart(alt.layer(bars, text).properties(width=170, height=220).facet(
         column=alt.Column("Year:N", title=None, header=alt.Header(labelColor=ink(), labelFontSize=14))), width="content")
-    st.info("**Honest read:** the model is roughly 17 to 18% more accurate than the simple rule. That is a real "
-            "improvement, but not magic. Sudden spikes caused by tight supply are mostly not predictable from past "
-            "prices alone, which is why ECHO flags them and explains them afterwards.")
+    if STUDY:
+        st.info("**Honest read:** the model is roughly 17 to 18% more accurate than the simple rule. That is a real "
+                "improvement, but not magic. Sudden spikes caused by tight supply are mostly not predictable from past "
+                "prices alone, which is why ECHO flags them and explains them afterwards.")
+    else:
+        st.info(f"**Honest read:** across all these years the forecast is about {metrics.get('overall_gain_pct', 0):.0f}% closer than the simple "
+                "rule. That is a modest gain from a simple method, and it is the result worth trusting: in testing, a trained model did "
+                "worse than this rule on recent prices. Spikes from tight supply are mostly not predictable from past prices "
+                "alone, which is why ECHO flags them rather than predicting them.")
     with st.expander("Technical details"):
         st.markdown(f"**Model:** {metrics.get('model', 'gradient boosting')}. **Inputs:** {', '.join(metrics.get('features', []))}.  \n"
-                    f"**Flag rule:** an hour is flagged when its miss is more than {metrics.get('flag_bar_k', 'n/a')} "
-                    "standard deviations beyond normal (a z-score bar set on 2019 so about 1% of hours are flagged).  \n"
+                    "**Flag rule:** " + metrics.get("flag_rule",
+                        f"an hour is flagged when its miss is more than {metrics.get('flag_bar_k', 'n/a')} standard deviations "
+                        "beyond normal (a z-score bar set on 2019 so about 1% of hours are flagged).") + "  \n"
                     "**Bias** is the average of actual minus forecast.")
 
-# ---- about ------------------------------------------------------------------------------------------
-with tab_about:
-    st.markdown("""
-**What this is.** A forecast made at 09:00 UK time on the day before delivery, for each hour of the next day, using
-only information available then (prices up to the previous day, and the calendar). A flag means an hour's price was
-unusually far from that forecast compared with recent weeks. **A flag is not a cause.** Briefings use "consistent with"
-wording because the data cannot prove why a price moved.
-
-**How the AI briefings are made.** A language model (Gemini) can call five tools: forecast, events, hour-by-hour
-context, accuracy figures, and a search of public documents. Every number it states must come from a tool result, and
-an automatic check compares the numbers and quotations in each briefing with those results. The check does not
-verify explanations or units, so treat briefings as a well-sourced starting point, not a verdict.
-
-**Known limits**
-- The model has no wind forecast, gas or carbon price, or plant outage data. These drive many price spikes.
-- Price levels drift between years (2018 was high, 2020 low), and the model cannot predict beyond what it has seen.
-- 2020 was unusual (COVID demand, windy weekends), so its flags are not typical.
-- The model has no bank-holiday feature yet.
-- The document library is small, so "no documented reason found" is a common and correct answer.
-- Data ends on 30 Sep 2020: this is a retrospective tool, not a live forecast.
-""")
-    st.subheader("Glossary")
-    st.table(pd.DataFrame([
-        ("Megawatt-hour (MWh)", "A unit of electrical energy. Wholesale electricity is priced in pounds per MWh (£/MWh)."),
-        ("Day-ahead price", "The price agreed the day before for each hour of delivery."),
-        ("Forecast", "Our prediction of that price, made at 9am the day before."),
-        ("Miss / surprise", "Real price minus forecast. Positive means the price was higher than we predicted."),
-        ("Typical forecast error (MAE)", "The average size of the miss across all hours. Lower is better."),
-        ("Unusual hour (flag)", "An hour whose miss is much bigger than normal for recent weeks. It describes size, not cause."),
-        ("Event", "A run of consecutive unusual hours, treated as one occurrence."),
-        ("Wind (% of normal)", "Wind power compared with its own average over the previous 30 days."),
-        ("Bias", "Whether the forecast tends to be too high or too low on average."),
-        ("Baseline", "A simple comparison rule: the price at the same hour yesterday."),
-        ("Margin (in briefings)", "Spare generating capacity beyond what is needed. Low margins mean a tight system and higher prices."),
-    ], columns=["Term", "Plain meaning"]).set_index("Term"))

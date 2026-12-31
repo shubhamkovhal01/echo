@@ -1,0 +1,65 @@
+{
+  "model": "Simple rule: average of the price 2 days earlier and the 7-day average at that hour. Range: 10th to 90th percentile of the rule's own errors over the last 60 days.",
+  "features": [
+    "price at that hour 2 days earlier",
+    "average price at that hour over the previous 7 days"
+  ],
+  "flag_bar_k": 4.0,
+  "flag_rule": "an hour is flagged when its miss is at least 4 times the typical miss of the previous four weeks (the bar is the smallest of 2.5, 3, 3.5, 4, 5, 6, 8, 10 that flags at most 3% of hours).",
+  "forecast_label": "Our forecast",
+  "baseline_label": "same as 2 days ago",
+  "size_bars": [
+    100.0,
+    175.0
+  ],
+  "overall_gain_pct": 12.4,
+  "demand_reference": "its usual level for that hour",
+  "demand_expect_label": "Usual level for that hour",
+  "drivers": {
+    "high_flagged_hours": 344,
+    "low_wind_share_in_high_flagged": 0.657,
+    "low_wind_share_all": 0.351
+  },
+  "first_day": "2022-03-17",
+  "last_day": "2026-12-29",
+  "2022": {
+    "model_mae": 51.75,
+    "yesterday_mae": 58.02,
+    "bias": -1.67,
+    "flag_rate": 0.0145,
+    "coverage": 0.77,
+    "hours": 6946
+  },
+  "2023": {
+    "model_mae": 22.86,
+    "yesterday_mae": 27.01,
+    "bias": -0.36,
+    "flag_rate": 0.0226,
+    "coverage": 0.805,
+    "hours": 8750
+  },
+  "2024": {
+    "model_mae": 18.92,
+    "yesterday_mae": 21.7,
+    "bias": 0.27,
+    "flag_rate": 0.0336,
+    "coverage": 0.78,
+    "hours": 8784
+  },
+  "2025": {
+    "model_mae": 21.37,
+    "yesterday_mae": 24.39,
+    "bias": 0.05,
+    "flag_rate": 0.0298,
+    "coverage": 0.805,
+    "hours": 8752
+  },
+  "2026": {
+    "model_mae": 28.81,
+    "yesterday_mae": 32.63,
+    "bias": -0.24,
+    "flag_rate": 0.0338,
+    "coverage": 0.747,
+    "hours": 8704
+  }
+}

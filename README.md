@@ -42,6 +42,28 @@ for the embedding model.
 appear word for word in a retrieved document. This catches copied-wrong numbers and invented quotes. It does not catch a
 wrong unit or a wrong explanation, so the dashboard says so beside each briefing.
 
+## Live forecast (tomorrow, with a range)
+
+`run_live.py` runs the daily job: it downloads hourly prices from the free Elexon Insights API (Market Index Data), trains
+three gradient-boosting models (10th, 50th and 90th percentile), **calibrates the range on recent days so that about 80% of
+real prices should fall inside it**, forecasts tomorrow, and appends the forecast to `live_outputs/forecast_log.csv`. Each day's
+forecast is written once, before the day happens, and never edited, so the live record cannot be flattered by hindsight. Past
+forecasts are scored against the prices that actually happened (`scoreboard.csv`, `live_metrics.json`), and a 90-day "dress
+rehearsal" (`backtest.csv`) gives accuracy figures from day one. A GitHub Actions workflow (`.github/workflows/daily_forecast.yml`)
+runs it every morning and commits the results; the dashboard's **Tomorrow** tab reads them.
+
+Design points: features only use prices at least 48 hours older than the hour being forecast (tested by corrupting later
+prices and checking that no feature changes); the model trains on the most recent two years because price levels drift;
+the range is judged by coverage (does it contain about 80% of outcomes?), not only by average error.
+The live series is the Market Index Price, an index of traded prices, which is similar to but not the same as the day-ahead
+auction price used in the 2020 analysis.
+
+```bash
+python -m src.live.elexon --probe   # first time: check the API connection and the data it returns
+python run_live.py                  # download history, forecast tomorrow, score past forecasts, run the rehearsal
+python -m pytest tests -q           # tests use a fake API and synthetic prices, no internet needed
+```
+
 ## Run it
 
 ```bash
@@ -85,5 +107,5 @@ dashboard needs no API key online. Never commit `.env`.
 
 ## Data and sources
 
-Open Power System Data, `time_series` package (GB columns). Documents: Drax Electric Insights quarterly reports (Q1 to
+Open Power System Data, `time_series` package (GB columns) for the 2020 analysis. Live prices: Elexon Insights API ("Contains BMRS data © Elexon Limited copyright and database right"). Documents: Drax Electric Insights quarterly reports (Q1 to
 Q3 2020), NESO "Britain's Electricity Explained" (May 2020), Ofgem on wholesale prices.
