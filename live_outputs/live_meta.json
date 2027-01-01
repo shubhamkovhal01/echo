@@ -1,8 +1,8 @@
 {
-  "last_run": "2026-12-31T15:38:40+00:00",
-  "target_date": "2027-01-01",
-  "data_through": "2026-12-31T14:00:00+00:00",
-  "range_half_width": 50.32,
+  "last_run": "2027-01-01T12:57:46+00:00",
+  "target_date": "2027-01-02",
+  "data_through": "2027-01-01T11:00:00+00:00",
+  "range_half_width": 50.77,
   "method": "rule",
   "method_description": "Central forecast: the average of yesterday's and last week's prices at that hour. Likely range: the 10th to 90th percentile of this rule's own errors over the last 60 days, measured separately for night, day, evening-peak and late hours.",
   "source": "Elexon Insights, Market Index Data (MID). Contains BMRS data (c) Elexon Limited copyright and database right."

@@ -21,7 +21,7 @@
     "low_wind_share_all": 0.351
   },
   "first_day": "2022-03-17",
-  "last_day": "2026-12-30",
+  "last_day": "2026-12-31",
   "2022": {
     "model_mae": 51.75,
     "yesterday_mae": 58.02,
@@ -55,11 +55,11 @@
     "hours": 8752
   },
   "2026": {
-    "model_mae": 28.87,
+    "model_mae": 28.89,
     "yesterday_mae": 32.75,
-    "bias": -0.09,
-    "flag_rate": 0.0337,
-    "coverage": 0.746,
-    "hours": 8728
+    "bias": 0.0,
+    "flag_rate": 0.0336,
+    "coverage": 0.745,
+    "hours": 8752
   }
 }
