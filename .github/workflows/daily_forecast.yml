@@ -4,7 +4,8 @@ name: Daily forecast
 
 on:
   schedule:
-    - cron: "30 7 * * *"        # 07:30 UTC every day, before the 09:00 UK forecast time
+    - cron: "17 6 * * *"        
+    - cron: "47 10 * * *"
   workflow_dispatch:             # also lets you run it by hand from the Actions tab
 
 permissions:
