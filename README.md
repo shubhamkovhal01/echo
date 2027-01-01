@@ -7,6 +7,8 @@ dashboard, written so a non-expert can follow it, shows all of it. A scheduled j
 A flag means "unusual compared with the forecast". It never means "caused by". Briefings say "consistent with" and say
 plainly when no documented reason was found.
 
+https://ssko-echo.streamlit.app/
+
 ## The project in three stages
 
 The project was built in this order, and the repository follows it.
