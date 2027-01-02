@@ -12,7 +12,7 @@
     100.0,
     175.0
   ],
-  "overall_gain_pct": 12.4,
+  "overall_gain_pct": 12.3,
   "demand_reference": "its usual level for that hour",
   "demand_expect_label": "Usual level for that hour",
   "drivers": {
@@ -21,7 +21,7 @@
     "low_wind_share_all": 0.351
   },
   "first_day": "2022-03-17",
-  "last_day": "2026-12-31",
+  "last_day": "2027-01-01",
   "2022": {
     "model_mae": 51.75,
     "yesterday_mae": 58.02,
@@ -61,5 +61,14 @@
     "flag_rate": 0.0336,
     "coverage": 0.745,
     "hours": 8752
+  },
+  "2027": {
+    "model_mae": 51.8,
+    "yesterday_mae": 33.18,
+    "bias": 51.8,
+    "flag_rate": 0.0,
+    "coverage": 0.583,
+    "hours": 24,
+    "note": "to 01 January"
   }
 }
